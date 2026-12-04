@@ -1,0 +1,265 @@
+
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#10151f">
+<title>利益管理 PRO</title>
+<style>
+*{box-sizing:border-box}
+body{
+ background:#10151f;
+ color:white;
+ font-family:-apple-system,sans-serif;
+ margin:0;
+ padding:20px;
+}
+h1{font-size:24px}
+.card{
+ background:#1c2533;
+ padding:20px;
+ border-radius:16px;
+ margin-bottom:15px;
+}
+small{color:#aab5c5}
+.total{
+ font-size:36px;
+ font-weight:bold;
+ color:#64e5ac;
+ margin:12px 0;
+}
+.grid{
+ display:grid;
+ grid-template-columns:1fr 1fr;
+ gap:12px;
+}
+.value{
+ font-size:21px;
+ font-weight:bold;
+ margin-top:8px;
+}
+.track{
+ background:#374151;
+ height:10px;
+ border-radius:10px;
+ overflow:hidden;
+ margin:12px 0;
+}
+#bar{
+ background:#64e5ac;
+ height:100%;
+ width:0%;
+}
+input,button{
+ width:100%;
+ padding:14px;
+ border-radius:10px;
+ font-size:16px;
+ margin:7px 0;
+}
+input{
+ background:#10151f;
+ border:1px solid #455064;
+ color:white;
+ color-scheme:dark;
+}
+button{
+ background:#64e5ac;
+ color:#10151f;
+ border:0;
+ font-weight:bold;
+}
+.entry{
+ border-bottom:1px solid #374151;
+ padding:12px 0;
+}
+.delete{
+ background:#394354;
+ color:white;
+ width:auto;
+ padding:8px 12px;
+ font-size:12px;
+}
+</style>
+</head>
+<body>
+
+<h1>利益管理 PRO</h1>
+
+<div class="card">
+<small>累計利益</small>
+<div class="total" id="total">¥0</div>
+<small id="goalLabel"></small>
+<div class="track"><div id="bar"></div></div>
+<small id="percent"></small>
+</div>
+
+<div class="grid">
+<div class="card">
+<small>今日の利益</small>
+<div class="value" id="today">¥0</div>
+</div>
+<div class="card">
+<small>今月の利益</small>
+<div class="value" id="month">¥0</div>
+</div>
+<div class="card">
+<small>目標まで残り</small>
+<div class="value" id="remain">¥0</div>
+</div>
+<div class="card">
+<small>必要な日平均</small>
+<div class="value" id="pace">¥0</div>
+</div>
+</div>
+
+<div class="card">
+<h2>利益を登録</h2>
+<input type="date" id="date">
+<input id="memo" placeholder="取引内容・商品名">
+<input type="number" id="profit"
+ placeholder="利益金額（円）">
+<button onclick="addProfit()">利益を保存</button>
+</div>
+
+<div class="card">
+<h2>取引履歴</h2>
+<div id="history"></div>
+</div>
+
+<div class="card">
+<h2>目標設定</h2>
+<small>目標金額</small>
+<input type="number" id="goal" min="1">
+<small>達成期限</small>
+<input type="date" id="deadline">
+<button onclick="saveGoal()">目標を更新</button>
+</div>
+
+<div class="card">
+<h2>バックアップ</h2>
+<button onclick="backup()">データを書き出す</button>
+<small>データはこの端末のブラウザに保存されます。</small>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const yen = n => "¥" + n.toLocaleString("ja-JP");
+function today(){
+ const d = new Date();
+ return new Date(d.getTime()-d.getTimezoneOffset()*60000)
+ .toISOString().slice(0,10);
+}
+
+let data = JSON.parse(
+ localStorage.getItem("profitData") || "null"
+) || {
+ records:[],
+ goal:1000000,
+ deadline:"2026-12-31"
+};
+
+$("date").value = today();
+$("goal").value = data.goal;
+$("deadline").value = data.deadline;
+
+function save(){
+ try{
+ localStorage.setItem("profitData",JSON.stringify(data));
+ }catch(e){
+ alert("保存できませんでした。バックアップしてください。");
+ }
+ render();
+}
+
+function addProfit(){
+ const profit = Number($("profit").value);
+ if(!$("profit").value || !$("date").value ||
+ !Number.isSafeInteger(profit)){
+ alert("日付と利益金額を正しく入力してください");
+ return;
+ }
+ data.records.push({
+ id:crypto.randomUUID(),
+ date:$("date").value,
+ memo:$("memo").value,
+ profit:profit
+ });
+ $("profit").value="";
+ $("memo").value="";
+ save();
+}
+
+function saveGoal(){
+ const g=Number($("goal").value);
+ if(!Number.isSafeInteger(g)||g<=0||!$("deadline").value){
+ alert("目標金額と期限を確認してください");
+ return;
+ }
+ data.goal=g;
+ data.deadline=$("deadline").value;
+ save();
+}
+
+function removeProfit(id){
+ if(!confirm("この利益記録を削除しますか？"))return;
+ data.records=data.records.filter(r=>r.id!==id);
+ save();
+}
+
+function render(){
+ const sum=arr=>arr.reduce((a,r)=>a+r.profit,0);
+ const total=sum(data.records);
+ const remaining=Math.max(0,data.goal-total);
+ const percent=total/data.goal*100;
+ const days=Math.round(
+ (Date.parse(data.deadline)-Date.parse(today()))/86400000
+ );
+ $("total").textContent=yen(total);
+ $("today").textContent=yen(sum(
+ data.records.filter(r=>r.date===today())
+ ));
+ $("month").textContent=yen(sum(
+ data.records.filter(r=>r.date.slice(0,7)===today().slice(0,7))
+ ));
+ $("remain").textContent=yen(remaining);
+ $("pace").textContent=remaining===0?"達成":
+ days>0?yen(Math.ceil(remaining/days)):"期限到達";
+ $("goalLabel").textContent="目標 "+yen(data.goal);
+ $("percent").textContent="達成率 "+percent.toFixed(2)+"%";
+ $("bar").style.width=Math.max(0,Math.min(100,percent))+"%";
+
+ $("history").replaceChildren();
+ [...data.records].sort((a,b)=>b.date.localeCompare(a.date))
+ .forEach(r=>{
+ const div=document.createElement("div");
+ div.className="entry";
+ const info=document.createElement("div");
+ info.textContent=r.date+"　"+(r.memo||"利益記録");
+ const amount=document.createElement("p");
+ amount.textContent=yen(r.profit);
+ const btn=document.createElement("button");
+ btn.className="delete";
+ btn.textContent="削除";
+ btn.onclick=()=>removeProfit(r.id);
+ div.append(info,amount,btn);
+ $("history").append(div);
+ });
+}
+
+function backup(){
+ const blob=new Blob([JSON.stringify(data,null,2)],
+ {type:"application/json"});
+ const url=URL.createObjectURL(blob);
+ const a=document.createElement("a");
+ a.href=url;
+ a.download="profit-backup-"+today()+".json";
+ a.click();
+ setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+render();
+</script>
+</body>
+</html>
